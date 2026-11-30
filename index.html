@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HybridNotes — private notes, hybrid AI</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { max-width: 860px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  h1 { font-size: 1.6rem; margin-bottom: .2rem; }
+  .sub { opacity: .75; margin-top: 0; }
+  .badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; border: 1px solid currentColor; font-size: .8rem; margin-right: .4rem; }
+  textarea { width: 100%; min-height: 180px; padding: .7rem; border-radius: 10px; }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .8rem 0; }
+  button { padding: .55rem 1rem; border-radius: 10px; cursor: pointer; font-size: .95rem; }
+  button.primary { font-weight: 600; }
+  #out { white-space: pre-wrap; border: 1px solid; border-radius: 10px; padding: .9rem; min-height: 90px; }
+  #meta { font-size: .88rem; opacity: .85; }
+  .sample { font-size: .85rem; }
+</style>
+</head>
+<body>
+  <h1>HybridNotes</h1>
+  <p class="sub">Your notes are summarized <strong>on your device first</strong> (Gemini Nano). The cloud (Firebase AI Logic) is only used when the device can't — and a local algorithm guarantees it always works.</p>
+
+  <p id="status"><span class="badge">checking engines…</span></p>
+
+  <textarea id="input" placeholder="Paste a meeting note, article, or any long text here…"></textarea>
+  <p class="sample">No text handy? <a href="#" id="sample">Load a sample note</a></p>
+
+  <div class="row">
+    <button class="primary" data-task="summarize">Summarize</button>
+    <button data-task="keypoints">Key points</button>
+    <button data-task="rewrite">Rewrite clearly</button>
+  </div>
+
+  <div id="out">Result will appear here.</div>
+  <p id="meta"></p>
+
+<script type="module">
+  import { runHybrid, checkNano } from "./src/hybrid.js";
+
+  const statusEl = document.getElementById("status");
+  const outEl = document.getElementById("out");
+  const metaEl = document.getElementById("meta");
+  const inputEl = document.getElementById("input");
+
+  async function refreshStatus() {
+    const nano = await checkNano();
+    const nanoTxt = nano === "available" ? "on-device: Gemini Nano ready"
+      : nano === "unavailable" ? "on-device: not available in this browser"
+      : `on-device: ${nano} (will download on first use)`;
+    statusEl.innerHTML =
+      `<span class="badge">${nanoTxt}</span>` +
+      `<span class="badge">cloud: Firebase AI Logic (needs your firebase-config.js)</span>` +
+      `<span class="badge">local fallback: always ready</span>`;
+  }
+  refreshStatus();
+
+  document.getElementById("sample").addEventListener("click", (e) => {
+    e.preventDefault();
+    inputEl.value =
+      "Team sync, Nov 26. The mobile release slipped by one week because the payment SDK update broke checkout on older Android versions. " +
+      "QA found the bug on Tuesday and the fix is already in review. Marketing agreed to move the launch campaign to December 5 so the store listing, ads and push notifications stay in sync. " +
+      "Finance confirmed the delay does not change the quarterly revenue forecast, because most pre-orders are on iOS. " +
+      "The support team asked for a short FAQ page about the new checkout flow before launch day. " +
+      "Next check-in is on Monday at 10am, where release, marketing and support will confirm the final go or no-go decision.";
+  });
+
+  for (const btn of document.querySelectorAll("button[data-task]")) {
+    btn.addEventListener("click", async () => {
+      const text = inputEl.value.trim();
+      if (!text) { outEl.textContent = "Please paste some text first."; return; }
+      outEl.textContent = "Working…";
+      metaEl.textContent = "";
+      const started = performance.now();
+      try {
+        const res = await runHybrid(btn.dataset.task, text, {
+          onDownloadProgress: (p) => { outEl.textContent = `Downloading on-device model… ${Math.round(p * 100)}%`; },
+        });
+        outEl.textContent = res.text;
+        metaEl.textContent = `Engine: ${res.tier} · ${Math.round(performance.now() - started)} ms · ${res.why}`;
+      } catch (err) {
+        outEl.textContent = "Something went wrong: " + err.message;
+      }
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Real Firebase config — never commit. Copy firebase-config.example.js
+# to firebase-config.js and fill in your own project values.
+firebase-config.js
+.env
+.DS_Store
